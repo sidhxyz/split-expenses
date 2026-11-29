@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin - The Bright Split</title>
+<style>
+:root{--pri:#3347ff;--ink:#14173b;--mute:#6b7094;--line:#e3e6f7;--bad:#d32f2f;--ok:#1b8a4b}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:#f3f5ff}
+.wrap{max-width:720px;margin:0 auto;padding:16px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+h1{font-size:20px;margin:0}.sub{color:var(--mute);font-size:13px}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 6px 20px -10px rgba(51,71,255,.25)}
+input{width:100%;height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;font:inherit;background:#f8f9ff}
+input:focus{outline:0;border-color:var(--pri);box-shadow:0 0 0 4px rgba(51,71,255,.12);background:#fff}
+button{font:inherit;font-weight:700;border:0;border-radius:11px;padding:9px 14px;cursor:pointer;background:#eceffd;color:var(--pri)}
+button.p{background:var(--pri);color:#fff;min-height:46px;width:100%}
+button.d{color:var(--bad);background:#fdecec}button.o{color:var(--ok);background:#e6f6ec}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;text-align:center}
+.stat b{display:block;font-size:22px}.stat span{font-size:12px;color:var(--mute)}
+.u{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ph{font-weight:800;font-size:17px;letter-spacing:.3px}
+.badge{font-size:12px;font-weight:800;padding:3px 10px;border-radius:99px}
+.badge.active{background:#e6f6ec;color:var(--ok)}.badge.blocked{background:#fdecec;color:var(--bad)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+#err{color:var(--bad);font-weight:600;min-height:20px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+const API='https://bright-split-api.siddarthxyz.workers.dev';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let tok=sessionStorage.getItem('adm')||'',users=[],q='',err='';
+const fmt=t=>t?new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'}):'-';
+
+async function api(path,body){
+  const r=await fetch(API+path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify(body||{})});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&tok&&path!=='/admin/login'){tok='';sessionStorage.removeItem('adm');err='Session expired. Sign in again.';render()}
+  if(!r.ok)throw new Error(j.error||'Error '+r.status);
+  return j;
+}
+async function load(){try{users=(await api('/admin/list')).users.sort((a,b)=>(b.cr||0)-(a.cr||0));err=''}catch(e){err=e.message}render()}
+
+function render(){
+  const app=$('#app');
+  if(!tok){
+    app.innerHTML='<div class="card" style="margin-top:12vh;max-width:380px;margin-inline:auto"><h1>Admin panel</h1><p class="sub">The Bright Split by Sidharth Bright Networks</p><input id="k" type="password" placeholder="Admin key" autocomplete="current-password"><div id="err" role="alert">'+esc(err)+'</div><button class="p" id="go" style="margin-top:8px">Sign in</button></div>';
+    const go=async()=>{const k=$('#k').value;if(!k)return;try{tok=(await api('/admin/login',{key:k})).token;sessionStorage.setItem('adm',tok);err='';load()}catch(e){$('#err').textContent=e.message}};
+    $('#go').onclick=go;$('#k').onkeydown=e=>{if(e.key==='Enter')go()};return;
+  }
+  const f=users.filter(u=>!q||(u.ph||'').includes(q.replace(/\D/g,'')||'~'));
+  const act=users.filter(u=>u.st!=='blocked').length;
+  app.innerHTML='<div class="bar"><div><h1>Users</h1><div class="sub">Admin panel</div></div><div class="acts"><button id="rf">Refresh</button><button id="lo">Log out</button></div></div>'
+   +'<div class="stats"><div class="stat"><b>'+users.length+'</b><span>Total</span></div><div class="stat"><b>'+act+'</b><span>Active</span></div><div class="stat"><b>'+(users.length-act)+'</b><span>Blocked</span></div></div>'
+   +'<input id="sq" inputmode="numeric" placeholder="Search by phone number" value="'+esc(q)+'">'
+   +(err?'<div id="err" role="alert">'+esc(err)+'</div>':'')
+   +'<div class="u">'+(f.length?f.map(u=>'<div class="card"><div class="row"><span class="ph">+91 '+esc(u.ph||'unknown')+'</span><span class="badge '+(u.st==='blocked'?'blocked':'active')+'">'+(u.st==='blocked'?'Blocked':'Active')+'</span></div><div class="sub" style="margin:4px 0 10px">Joined '+fmt(u.cr)+' &middot; Last login '+fmt(u.ls)+'</div><div class="acts"><button class="'+(u.st==='blocked'?'o':'d')+'" data-a="'+(u.st==='blocked'?'unblock':'block')+'" data-u="'+esc(u.uid)+'">'+(u.st==='blocked'?'Unblock':'Block')+'</button><button data-a="reset" data-u="'+esc(u.uid)+'">Reset password</button><button class="d" data-a="del" data-u="'+esc(u.uid)+'">Delete</button></div></div>').join(''):'<div class="card sub">No users found.</div>')+'</div>';
+  $('#rf').onclick=load;
+  $('#lo').onclick=()=>{tok='';sessionStorage.removeItem('adm');users=[];render()};
+  $('#sq').oninput=e=>{q=e.target.value;const p=e.target.selectionStart;render();const n=$('#sq');n.focus();n.setSelectionRange(p,p)};
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>doAct(b.dataset.a,b.dataset.u));
+}
+async function doAct(a,uid){
+  const u=users.find(x=>x.uid===uid),name='+91 '+(u&&u.ph||'this user');
+  try{
+    if(a==='block'||a==='unblock'){if(!confirm((a==='block'?'Block ':'Unblock ')+name+'?'))return;await api('/admin/set',{uid,st:a==='block'?'blocked':'active'})}
+    else if(a==='reset'){const pw=prompt('Set a temporary password for '+name+' (min 6 characters).\nTell the user to use it to sign in.');if(!pw)return;await api('/admin/reset',{uid,password:pw});alert('Password changed.')}
+    else if(a==='del'){if(!confirm('Delete '+name+' and ALL their data? This cannot be undone.'))return;await api('/admin/delete',{uid})}
+    load();
+  }catch(e){err=e.message;render()}
+}
+if(tok)load();else render();
+</script>
+</body>
+</html>
